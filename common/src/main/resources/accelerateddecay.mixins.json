@@ -6,7 +6,7 @@
   "client": [
   ],
   "mixins": [
-    "LevelMixin"
+    "LevelChunkMixin"
   ],
   "injectors": {
     "defaultRequire": 1

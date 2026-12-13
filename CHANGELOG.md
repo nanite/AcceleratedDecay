@@ -1,3 +1,14 @@
+## [26.3.0.2]
+
+### Fixed
+* Fixed the decay queue growing without limit, which could make worlds run out of memory on startup (#16)
+  * The queue is no longer saved to disk. Leaves left over after a restart decay normally
+  * Leaves are only queued once, at the moment they become ready to decay
+  * Chunks are no longer loaded to decay leaves in them
+  * Large backlogs are cleared within about a second, with a per-tick time limit
+* Leaves that are persistent or reconnected to a log are no longer broken
+* Leaf break sounds and particles play less often, so large trees are less noisy
+
 ## [26.3.0.1]
 
 ### Changed
