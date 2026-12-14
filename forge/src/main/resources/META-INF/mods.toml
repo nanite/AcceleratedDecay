@@ -1,35 +1,27 @@
 modLoader = "javafml"
 loaderVersion = "[47,)"
-#issueTrackerURL = ""
+issueTrackerURL = "https://github.com/Nanite/AcceleratedDecay/issues"
 license = "GPL3"
 
 [[mods]]
-modId = "accelerateddecay"
+modId = "${mod_id}"
 version = "${version}"
 displayName = "Accelerated Decay"
 authors = "ErrorMikey"
 description = '''
 Speeds up the decay of leaves
 '''
-#logoFile = ""
 
-[[dependencies.accelerateddecay]]
+[[dependencies.${mod_id}]]
 modId = "forge"
 mandatory = true
-versionRange = "[47,)"
+versionRange = "${forge_version_range}"
 ordering = "NONE"
 side = "BOTH"
 
-[[dependencies.accelerateddecay]]
+[[dependencies.${mod_id}]]
 modId = "minecraft"
 mandatory = true
-versionRange = "[1.20.1,)"
+versionRange = "${minecraft_version_range_maven}"
 ordering = "NONE"
-side = "BOTH"
-
-[[dependencies.accelerateddecay]]
-modId = "architectury"
-mandatory = true
-versionRange = "[9.1.12,)"
-ordering = "AFTER"
 side = "BOTH"
