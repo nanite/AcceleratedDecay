@@ -1,0 +1,14 @@
+{
+  "required": true,
+  "package": "pro.mikey.accelerateddecay.mixins",
+  "compatibilityLevel": "JAVA_8",
+  "minVersion": "0.8",
+  "client": [
+  ],
+  "mixins": [
+    "LevelChunkMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

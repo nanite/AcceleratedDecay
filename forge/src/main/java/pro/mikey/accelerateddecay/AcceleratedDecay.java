@@ -1,0 +1,151 @@
+package pro.mikey.accelerateddecay;
+
+import it.unimi.dsi.fastutil.longs.LongArrayFIFOQueue;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import net.minecraft.block.Block;
+import net.minecraft.block.BlockState;
+import net.minecraft.item.ItemStack;
+import net.minecraft.state.properties.BlockStateProperties;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.World;
+import net.minecraft.world.chunk.Chunk;
+import net.minecraft.world.server.ServerWorld;
+
+import java.util.Map;
+import java.util.WeakHashMap;
+
+public class AcceleratedDecay {
+    public static final String MOD_ID = "accelerateddecay";
+
+    /**
+     * Leaves broken every tick, before any backlog is considered
+     */
+    private static final int BASE_PER_TICK = 5;
+
+    /**
+     * How many ticks it should take to catch up on a backlog
+     */
+    private static final int CATCH_UP_TICKS = 20;
+
+    /**
+     * Most time we'll spend breaking leaves in a single tick
+     */
+    private static final long MAX_TICK_TIME_NANOS = 2_000_000L;
+
+    /**
+     * Ticks to wait between playing the break sound and particles, so a large tree isn't too noisy
+     */
+    private static final int TICKS_BETWEEN_EFFECTS = 4;
+
+    private static final int DECAY_DISTANCE = 7;
+
+    /**
+     * Anything past this is left to vanilla decay
+     */
+    private static final int MAX_QUEUED = 100_000;
+
+    private static final Map<ServerWorld, DecayQueue> QUEUES = new WeakHashMap<>();
+
+    public static void init() {
+    }
+
+    public static void onLeafStateChanged(World level, BlockPos pos, BlockState oldState, BlockState newState) {
+        if (!(level instanceof ServerWorld) || !((ServerWorld) level).getServer().isSameThread()) {
+            return;
+        }
+
+        // Newly placed leaves start at distance 7 until their first update, so only existing leaves count
+        if (!oldState.is(BlockTags.LEAVES) || !isDecaying(newState) || isDecaying(oldState)) {
+            return;
+        }
+
+        QUEUES.computeIfAbsent((ServerWorld) level, l -> new DecayQueue()).add(pos.asLong());
+    }
+
+    public static void levelTick(ServerWorld level) {
+        DecayQueue queue = QUEUES.get(level);
+        if (queue == null || queue.isEmpty()) {
+            return;
+        }
+
+        int toBreak = BASE_PER_TICK + queue.size() / CATCH_UP_TICKS;
+        long deadline = System.nanoTime() + MAX_TICK_TIME_NANOS;
+        boolean playEffects = level.getGameTime() >= queue.nextEffectsTick;
+        BlockPos.Mutable pos = new BlockPos.Mutable();
+
+        while (toBreak > 0 && !queue.isEmpty() && System.nanoTime() < deadline) {
+            pos.set(queue.poll());
+
+            // Vanilla decays these when the chunk is loaded again
+            Chunk chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
+            if (chunk == null) {
+                continue;
+            }
+
+            BlockState state = chunk.getBlockState(pos);
+            if (!isDecaying(state)) {
+                continue;
+            }
+
+            breakLeaf(level, pos.immutable(), state, playEffects);
+            if (playEffects) {
+                queue.nextEffectsTick = level.getGameTime() + TICKS_BETWEEN_EFFECTS;
+                playEffects = false;
+            }
+
+            toBreak--;
+        }
+    }
+
+    private static boolean isDecaying(BlockState state) {
+        return state.is(BlockTags.LEAVES)
+                && state.hasProperty(BlockStateProperties.PERSISTENT)
+                && state.hasProperty(BlockStateProperties.DISTANCE)
+                && !state.getValue(BlockStateProperties.PERSISTENT)
+                && state.getValue(BlockStateProperties.DISTANCE) == DECAY_DISTANCE;
+    }
+
+    /**
+     * Same as vanilla's destroyBlock, but particles and sound are optional
+     */
+    private static void breakLeaf(ServerWorld level, BlockPos pos, BlockState state, boolean playEffects) {
+        if (playEffects) {
+            level.levelEvent(2001, pos, Block.getId(state));
+        }
+
+        TileEntity blockEntity = level.getBlockEntity(pos);
+        Block.dropResources(state, level, pos, blockEntity, null, ItemStack.EMPTY);
+
+        level.setBlock(pos, level.getFluidState(pos).createLegacyBlock(), 3);
+    }
+
+    private static final class DecayQueue {
+        private final LongArrayFIFOQueue order = new LongArrayFIFOQueue();
+        private final LongOpenHashSet queued = new LongOpenHashSet();
+        private long nextEffectsTick;
+
+        void add(long pos) {
+            if (this.queued.size() >= MAX_QUEUED || !this.queued.add(pos)) {
+                return;
+            }
+
+            this.order.enqueue(pos);
+        }
+
+        long poll() {
+            long pos = this.order.dequeueLong();
+            this.queued.remove(pos);
+            return pos;
+        }
+
+        int size() {
+            return this.order.size();
+        }
+
+        boolean isEmpty() {
+            return this.order.isEmpty();
+        }
+    }
+}

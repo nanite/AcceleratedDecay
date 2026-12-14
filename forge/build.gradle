@@ -1,91 +1,63 @@
 plugins {
-    id "com.github.johnrengelman.shadow" version "7.1.2"
+    id 'net.minecraftforge.gradle'
+    id 'net.minecraftforge.renamer'
 }
 
-architectury {
-    platformSetupLoomIde()
-    forge()
-}
+minecraft {
+    mappings channel: 'official', version: project.minecraft_version
 
-loom {
-    accessWidenerPath = project(":common").loom.accessWidenerPath
+    runs {
+        configureEach {
+            workingDir.convention layout.projectDirectory.dir('run')
+            systemProperty 'forge.logging.markers', 'REGISTRIES'
+            systemProperty 'forge.logging.console.level', 'debug'
+        }
 
-    forge {
-        convertAccessWideners = true
-        extraAccessWideners.add loom.accessWidenerPath.get().asFile.name
+        register('client')
 
-        mixinConfig "accelerateddecay-common.mixins.json"
-        mixinConfig "accelerateddecay.mixins.json"
+        register('server') {
+            args '--nogui'
+        }
     }
-}
-
-configurations {
-    common
-    shadowCommon // Don't use shadow from the shadow plugin because we don't want IDEA to index this.
-    compileClasspath.extendsFrom common
-    runtimeClasspath.extendsFrom common
-    developmentForge.extendsFrom common
 }
 
 repositories {
-    maven {
-        url "https://maven.saps.dev/minecraft"
-    }
+    minecraft.mavenizer(it)
+    // Forge's maven has some of Mojang's libraries without their natives
+    maven fg.minecraftLibsMaven
+    maven fg.forgeMaven
+    mavenCentral()
 }
 
 dependencies {
-    forge "net.minecraftforge:forge:${rootProject.forge_version}"
-    // Remove the next line if you don't want to depend on the API
-//    modApi "dev.architectury:architectury-forge:${rootProject.architectury_version}"
+    implementation minecraft.dependency("net.minecraftforge:forge:${project.forge_version}")
+    annotationProcessor "org.spongepowered:mixin:0.8.5:processor"
+}
 
-    common(project(path: ":common", configuration: "namedElements")) { transitive false }
-    shadowCommon(project(path: ":common", configuration: "transformProductionForge")) { transitive = false }
+renamer.mappings(minecraft.dependency.toSrg)
+
+renamer.enableMixinRefmaps {
+    config "accelerateddecay.mixins.json"
+    refMap = "accelerateddecay.refmap.json"
+}
+
+tasks.named('jar', Jar) {
+    manifest.attributes("MixinConfigs": "accelerateddecay.mixins.json")
+    archiveClassifier = 'unobfuscated'
+}
+
+renamer.classes(tasks.named('jar', Jar)) {
+    archiveClassifier = ''
+    mappings renamer.mixin.generatedMappings
 }
 
 processResources {
-    inputs.property "version", project.version
-
-    filesMatching("META-INF/mods.toml") {
-        expand "version": project.version
+    // Forge needs the refmap the mixin processor generates
+    filesMatching("accelerateddecay.mixins.json") {
+        filter { line -> line.contains('"package"') ? line + '\n  "refmap": "accelerateddecay.refmap.json",' : line }
     }
 }
 
-shadowJar {
-    exclude "fabric.mod.json"
-    exclude "architectury.common.json"
-
-    configurations = [project.configurations.shadowCommon]
-    setArchiveClassifier "dev-shadow"
-}
-
-remapJar {
-    input.set shadowJar.archiveFile
-    dependsOn shadowJar
-    setArchiveClassifier null
-    setArchivesBaseName("${rootProject.archivesBaseName}-${project.name}") // adds fabric to the maven and curse name
-}
-
-jar {
-    setArchiveClassifier "dev"
-}
-
-sourcesJar {
-    def commonSources = project(":common").sourcesJar
-    dependsOn commonSources
-    from commonSources.archiveFile.map { zipTree(it) }
-}
-
-components.java {
-    withVariantsFromConfiguration(project.configurations.shadowRuntimeElements) {
-        skip()
-    }
-}
-
-publishing {
-    publications {
-        mavenForge(MavenPublication) {
-            artifactId = "${rootProject.archivesBaseName}-${project.name}"
-            from components.java
-        }
-    }
+java {
+    withSourcesJar()
 }
