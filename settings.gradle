@@ -13,6 +13,11 @@ pluginManagement {
     }
 }
 
+plugins {
+    // Downloads the JDK each loader targets when it isn't installed
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+
 include("common")
 include("fabric")
 include("forge")
