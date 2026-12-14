@@ -12,6 +12,10 @@ Once the last block supporting leaves has been removed, the mod will attempt to 
 
 We support any tree made up with the `#minecraft:logs` tag.
 
+### Example
+
+https://user-images.githubusercontent.com/12798904/216458079-f0c0ce82-ed2d-48c6-90dc-5bde8fb68c31.mp4
+
 ## Why use yours over others
 
 - Less lag is basically the only differentiating factor and a greatly simplified codebase allow for a very minimal performance impact.
@@ -20,7 +24,5 @@ We support any tree made up with the `#minecraft:logs` tag.
 - Forge & Fabric support out of the box
 
 ### Why do you require the `architectury-api`?
-
-> Note, I've updated the 1.18.2 of this mod to no longer depend on architectury. I will update the newer versions soon. 
 
 I'm lazy, stop judging me, we fire and listen on some events that it's much simpler to implement with `architectury`. Also, lots of mods use it now so if you're on a modpack or making a modpack, you likely already have it!

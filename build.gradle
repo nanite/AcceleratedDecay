@@ -1,53 +1,175 @@
 plugins {
-    id "architectury-plugin" version "3.4-SNAPSHOT"
-    id "dev.architectury.loom" version "0.12.0-SNAPSHOT" apply false
+    id 'java-library'
+    id 'net.fabricmc.fabric-loom-remap' version '1.19-SNAPSHOT' apply(false)
+    id 'net.neoforged.moddev.legacyforge' version '2.0.148' apply(false)
+    id "me.modmuss50.mod-publish-plugin" version "2.2.1"
+    id "dev.nanite.nanite-plugin" version "0.1.0-SNAPSHOT"
 }
 
-architectury {
-    minecraft = rootProject.minecraft_version
+nanite {
+    changelog {
+        file = file("./CHANGELOG.md")
+    }
 }
 
-subprojects {
-    apply plugin: "dev.architectury.loom"
-
-    loom {
-        silentMojangMappingsLicense()
-    }
-
-    dependencies {
-        minecraft "com.mojang:minecraft:${rootProject.minecraft_version}"
-        // The following line declares the mojmap mappings, you may use other mappings as well
-        mappings loom.officialMojangMappings()
-        // The following line declares the yarn mappings you may select this one as well.
-        // mappings "net.fabricmc:yarn:1.18.2+build.4:v2"
-    }
+tasks.named('wrapper', Wrapper).configure {
+    distributionType = Wrapper.DistributionType.BIN
 }
 
 allprojects {
-    apply plugin: "java"
-    apply plugin: "architectury-plugin"
-    apply plugin: "maven-publish"
+    apply plugin: 'idea'
+    apply plugin: 'java-library'
+    apply plugin: 'maven-publish'
 
-    ext.ENV = System.getenv()
-    ext.SNAPSHOT = ENV.SNAPSHOT != null && (ENV.SNAPSHOT == "true" || ENV.SNAPSHOT == true)
-    ext.MAVEN_URL = "https://maven.saps.dev/${SNAPSHOT ? "snapshots" : "releases"}"
-    ext.MAVEN_VERSION = rootProject.version + (SNAPSHOT ? "-SNAPSHOT" : "")
+    version = naniteUtils.createModVersion()
+    group = maven_group
 
-    archivesBaseName = rootProject.archives_base_name
-    version = "${rootProject.mod_version}+mc${rootProject.minecraft_version}"
-    group = rootProject.maven_group
-
-    repositories {
-    }
-
-    tasks.withType(JavaCompile) {
-        options.encoding = "UTF-8"
+    tasks.withType(JavaCompile).configureEach {
+        options.encoding = 'UTF-8'
         options.release = 17
     }
 
     java {
-        withSourcesJar()
+        toolchain.languageVersion = JavaLanguageVersion.of(17)
+    }
+
+    idea {
+        module {
+            downloadSources = true
+            downloadJavadoc = true
+        }
     }
 }
 
-task curseforgePublish
+subprojects {
+    base {
+        archivesName = "${archives_base_name}-$project.name"
+    }
+
+    if (project.name != "common") {
+        tasks.named("compileJava", JavaCompile) {
+            source(project(":common").sourceSets.main.allSource)
+        }
+
+        tasks.matching { it.name == "sourcesJar" }.configureEach {
+            from(project(":common").sourceSets.main.allSource)
+        }
+
+        processResources {
+            from(project(":common").sourceSets.main.resources)
+        }
+    }
+
+    def replaceProperties = [
+            version: version,
+            mod_id: mod_id,
+            minecraft_version: minecraft_version,
+            minecraft_version_range_maven: minecraft_version_range_maven,
+            minecraft_version_range_semver: minecraft_version_range_semver,
+            forge_version: forge_version,
+            forge_version_range: forge_version_range,
+            fabric_loader_version: fabric_loader_version,
+            fabric_api_version: fabric_api_version,
+            fabric_api_version_range: fabric_api_version_range
+    ]
+
+    processResources {
+        inputs.properties replaceProperties
+
+        filesMatching(["fabric.mod.json", "META-INF/mods.toml"]) {
+            expand replaceProperties
+        }
+    }
+
+    publishing {
+        publications {
+            register("maven${project.name.capitalize()}", MavenPublication) {
+                artifactId = "${rootProject.archives_base_name}-${project.name}"
+                from components.java
+            }
+        }
+
+        repositories {
+            def token = providers.environmentVariable("NANITE_TOKEN");
+            if (token.isPresent()) {
+                maven {
+                    url "https://maven.nanite.dev/releases"
+                    credentials {
+                        username = "nanite"
+                        password = providers.environmentVariable("NANITE_TOKEN").get()
+                    }
+                }
+            }
+        }
+    }
+}
+
+tasks.named("publishMods") {
+    dependsOn tasks.named("createChangelog")
+}
+
+publishMods {
+    dryRun = providers.environmentVariable("CURSE_TOKEN").getOrNull() == null
+    changelog = tasks.named("createChangelog").flatMap { it.outputFile }.map { it.asFile.text }
+    version = project.version
+    type = STABLE
+
+    // Loom and legacy Forge first build a jar with dev names, players need the remapped one
+    def releaseJar = { String modLoader ->
+        project.provider {
+            def tasks = project(":${modLoader}").tasks
+            ["remapJar", "reobfJar", "renameJar"].findResult { tasks.findByName(it) } ?: tasks.jar
+        }.flatMap { it.hasProperty("archiveFile") ? it.archiveFile : it.output }
+    }
+
+    def createOptions = { String modLoader ->
+        publishOptions {
+            file = releaseJar(modLoader)
+            displayName = "${project.name} ${modLoader.capitalize()} ${project.version}"
+            modLoaders.add(modLoader)
+        }
+    }
+
+    def curseForgeOptions = curseforgeOptions {
+        accessToken = providers.environmentVariable("CURSE_TOKEN")
+        projectId = "${curseforge_id}"
+        minecraftVersions.add("${minecraft_version}")
+        client = true
+        server = true
+    }
+
+    def modrinthOptions = modrinthOptions {
+        accessToken = providers.environmentVariable("MODRINTH_TOKEN")
+        projectId = "${modrinth_id}"
+        minecraftVersions.add("${minecraft_version}")
+        environment = CLIENT_AND_SERVER
+    }
+
+    curseforge("curseforgeFabric") {
+        from(curseForgeOptions, createOptions("fabric"))
+        requires("fabric-api")
+    }
+
+    curseforge("curseforgeForge") {
+        from(curseForgeOptions, createOptions("forge"))
+    }
+
+    modrinth("modrinthFabric") {
+        from(modrinthOptions, createOptions("fabric"))
+        requires("fabric-api")
+    }
+
+    modrinth("modrinthForge") {
+        from(modrinthOptions, createOptions("forge"))
+    }
+
+    github {
+        additionalFiles.from releaseJar("fabric")
+        file = releaseJar("forge")
+
+        repository = "${project.github_repo}"
+        accessToken = providers.environmentVariable("GITHUB_TOKEN")
+        commitish = providers.environmentVariable("GITHUB_SHA").orElse("dryRun")
+        tagName = providers.environmentVariable("GITHUB_REF_NAME").orElse("dryRun")
+    }
+}

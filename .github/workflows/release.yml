@@ -3,35 +3,18 @@ name: Release
 on:
   push:
     tags:
-      - "r/1.*/*"
+      - "v*"
 
 jobs:
   build:
-    runs-on: ubuntu-latest
     if: |
       !contains(github.event.head_commit.message, '[ciskip]')
-    steps:
-      - uses: actions/checkout@v3
-      - name: Set up JDK
-        uses: actions/setup-java@v2
-        with:
-          distribution: 'temurin'
-          java-version: '17'
-      - name: Build with Gradle
-        uses: gradle/gradle-build-action@v2
-        with:
-          arguments: build
-      - name: Publish to Maven & Curseforge
-        uses: gradle/gradle-build-action@v2
-        env:
-          SAPS_TOKEN: ${{ secrets.SAPS_TOKEN }}
-          CURSEFORGE_KEY: ${{ secrets.CURSEFORGE_KEY }}
-        with:
-          arguments: publish curseforgePublish
-      - name: Release to Github
-        uses: "softprops/action-gh-release@v1"
-        with:
-          body_path: "./CHANGELOG.md"
-          prerelease: false
-          files: |
-            ./+(forge|fabric)/build/libs/*+@(mc+([0-9]).+([0-9]).+([0-9])).jar
+    uses: nanite/workflows/.github/workflows/release.yml@v1.3
+    with:
+      java-version: 17
+      gradle-tasks: build publish publishMods
+    secrets:
+      nanite-token: ${{ secrets.NANITE_DEPLOY }}
+      curse-token: ${{ secrets.CURSE_DEPLOY }}
+      modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
+      github-token: ${{ secrets.GITHUB_TOKEN }}
