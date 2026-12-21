@@ -1,3 +1,8 @@
+## [26.4.0.3]
+
+### Fixed
+* Leaves that opt out of decay are no longer broken, for example pollinated leaves from Productive Trees (#18)
+
 ## [26.4.0.2]
 
 ### Fixed
