@@ -6,6 +6,7 @@
   "client": [
   ],
   "mixins": [
+    "LeavesBlockAccessor",
     "LevelChunkMixin"
   ],
   "injectors": {
