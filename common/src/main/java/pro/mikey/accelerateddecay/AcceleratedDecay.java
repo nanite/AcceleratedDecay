@@ -9,12 +9,14 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.LevelEvent;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.gameevent.GameEvent;
+import pro.mikey.accelerateddecay.mixins.LeavesBlockAccessor;
 
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -103,8 +105,16 @@ public class AcceleratedDecay {
     }
 
     private static boolean isDecaying(BlockState state) {
-        return state.is(BlockTags.LEAVES)
-                && state.hasProperty(BlockStateProperties.PERSISTENT)
+        if (!state.is(BlockTags.LEAVES)) {
+            return false;
+        }
+
+        // Leaves can opt out of decay by overriding this, so ask the block instead of only reading its properties
+        if (state.getBlock() instanceof LeavesBlock) {
+            return ((LeavesBlockAccessor) state.getBlock()).acceleratedDecay$decaying(state);
+        }
+
+        return state.hasProperty(BlockStateProperties.PERSISTENT)
                 && state.hasProperty(BlockStateProperties.DISTANCE)
                 && !state.getValue(BlockStateProperties.PERSISTENT)
                 && state.getValue(BlockStateProperties.DISTANCE) == DECAY_DISTANCE;
